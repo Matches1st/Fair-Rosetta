@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Remix Remix Rosetta Voice Studio",
+  "description": "Automate Rosetta Stone voice tasks using server-side Gemini TTS and browser getUserMedia virtual microphone stream injection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

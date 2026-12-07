@@ -1,0 +1,27 @@
+Fair Rosetta v1.7.1 — Netlify CLI Deploy Copy
+=====================================================
+
+This archive is a clean, production-ready copy of the Fair Rosetta website
+with preview-only website export features stripped out.
+
+Quick Deploy via Netlify CLI:
+
+1. Extract this zip into a folder and open a terminal inside it.
+
+2. Install Node dependencies:
+   npm install
+
+3. (Optional) If you want server-side Gemini TTS enabled on your site, set
+   your Gemini API key in Netlify environment variables:
+   npx netlify-cli env:set GEMINI_API_KEY "YOUR_GEMINI_API_KEY"
+
+4. Link to an existing Netlify site or initialize a new one (first time only):
+   npx netlify-cli init
+   (or: npx netlify-cli link)
+
+5. Build and deploy straight to production:
+   npx netlify-cli deploy --build --prod
+
+Note: netlify.toml is already included with `command = "npm run build"` and
+`publish = ".next"`. Only the required website logo and default snapshot are
+bundled in `public/assets/aistudio/`.
