@@ -3151,6 +3151,54 @@ export function generateAutomationScript(
     return hiddenFallback || ciVisible || ciHidden;
   }
 
+  function findShiftKey(wrapper) {
+    if (!wrapper) return null;
+    const icons = wrapper.querySelectorAll('[data-qa*="KeyboardShiftButton"]');
+    for (let i = 0; i < icons.length; i++) {
+      const key = icons[i].closest('[id], [data-qa]');
+      if (key && key !== wrapper && isDomVisible(key)) return key;
+    }
+    return findVirtualKey(wrapper, 'meta5') || findVirtualKey(wrapper, 'meta2');
+  }
+
+  function findCapsLockKey(wrapper) {
+    if (!wrapper) return null;
+    const icons = wrapper.querySelectorAll('[data-qa*="KeyboardCapsLockButton"]');
+    for (let i = 0; i < icons.length; i++) {
+      const key = icons[i].closest('[id], [data-qa]');
+      if (key && key !== wrapper && isDomVisible(key)) return key;
+    }
+    return findVirtualKey(wrapper, 'meta6') || findVirtualKey(wrapper, 'meta3');
+  }
+
+  function findHomeKey(wrapper) {
+    if (!wrapper) return null;
+    const icons = wrapper.querySelectorAll('[data-qa*="KeyboardHomeButton"]');
+    for (let i = 0; i < icons.length; i++) {
+      const key = icons[i].closest('[id], [data-qa]');
+      if (key && key !== wrapper && isDomVisible(key)) return key;
+    }
+    const def = findVirtualKey(wrapper, 'default');
+    return def && isDomVisible(def) ? def : null;
+  }
+
+  function isOnDiacriticSubLayer(wrapper) {
+    if (!wrapper) return false;
+    const homeKey = findHomeKey(wrapper);
+    if (!homeKey) return false;
+    const spaceKey = findVirtualKey(wrapper, 'space');
+    if (spaceKey && isDomVisible(spaceKey)) return false;
+    return true;
+  }
+
+  async function returnToHomeKeyboard(wrapper) {
+    if (!isOnDiacriticSubLayer(wrapper)) return true;
+    const homeBtn = findHomeKey(wrapper);
+    if (!homeBtn) return false;
+    pressVirtualKey(homeBtn);
+    return await waitUntilCondition(() => !isOnDiacriticSubLayer(wrapper), 200, 12);
+  }
+
   function pressVirtualKey(el) {
     if (!el) return;
     const target = el.querySelector('.standardChar, .iconKey') || el;
@@ -3189,6 +3237,7 @@ export function generateAutomationScript(
     const qa = el.getAttribute('data-qa') || '';
     if (NON_CHAR_KEY_IDS[id] || NON_CHAR_KEY_IDS[qa]) return true;
     if (el.querySelectorAll('.standardChar').length > 1) return true;
+    if (el.querySelector('.iconKey') && !el.querySelector('.standardChar')) return true;
     return false;
   }
 
@@ -3293,23 +3342,23 @@ export function generateAutomationScript(
       return true;
     }
 
-    const order = wantUpper
-      ? ['meta5', 'meta6']
+    const steps = wantUpper
+      ? ['shift', 'caps']
       : vkShiftActivated
-      ? ['meta5', 'meta6', 'meta5', 'meta6']
-      : ['meta6', 'meta5', 'meta6', 'meta5'];
+      ? ['shift', 'caps', 'shift', 'caps']
+      : ['caps', 'shift', 'caps', 'shift'];
 
-    for (let i = 0; i < order.length; i++) {
-      const btnId = order[i];
-      const btn = findVirtualKey(wrapper, btnId);
+    for (let i = 0; i < steps.length; i++) {
+      const kind = steps[i];
+      const btn = kind === 'shift' ? findShiftKey(wrapper) : findCapsLockKey(wrapper);
       if (!btn) continue;
       pressVirtualKey(btn);
-      if (btnId === 'meta5') {
+      if (kind === 'shift') {
         vkShiftActivated = wantUpper ? true : !vkShiftActivated;
       }
       const ok = await waitUntilCondition(
         () => isVirtualKeyboardUpper(wrapper) === wantUpper,
-        160,
+        180,
         12
       );
       if (ok) {
@@ -3324,7 +3373,7 @@ export function generateAutomationScript(
   }
 
   async function findKeyByShiftingWithMeta5(wrapper, labels) {
-    const shiftBtn = findVirtualKey(wrapper, 'meta5');
+    const shiftBtn = findShiftKey(wrapper);
     if (!shiftBtn) return null;
     const findAny = () => {
       for (let i = 0; i < labels.length; i++) {
@@ -3339,11 +3388,14 @@ export function generateAutomationScript(
     await waitUntilCondition(() => {
       matched = findAny();
       return Boolean(matched);
-    }, 160, 12);
+    }, 180, 12);
     if (matched) return matched;
-    pressVirtualKey(shiftBtn);
-    vkShiftActivated = !vkShiftActivated;
-    await waitUntilCondition(() => isVirtualKeyboardUpper(wrapper) !== null, 60, 12);
+    const revertBtn = findShiftKey(wrapper);
+    if (revertBtn) {
+      pressVirtualKey(revertBtn);
+      vkShiftActivated = !vkShiftActivated;
+      await waitUntilCondition(() => isVirtualKeyboardUpper(wrapper) !== null, 60, 12);
+    }
     return null;
   }
 
@@ -3366,8 +3418,11 @@ export function generateAutomationScript(
     if (!wrapper || !ch) return false;
 
     if (ch === ' ' || ch === '\\u00A0') {
+      if (isOnDiacriticSubLayer(wrapper)) {
+        await returnToHomeKeyboard(wrapper);
+      }
       const spaceBtn = findVirtualKey(wrapper, 'space') || document.getElementById('space');
-      if (spaceBtn) {
+      if (spaceBtn && isDomVisible(spaceBtn)) {
         pressVirtualKey(spaceBtn);
         return true;
       }
@@ -3383,8 +3438,13 @@ export function generateAutomationScript(
     const curUpper = isVirtualKeyboardUpper(wrapper);
     const isUpperLetter = ch !== ch.toLowerCase() && ch === ch.toUpperCase();
     const isLowerLetter = ch !== ch.toUpperCase() && ch === ch.toLowerCase();
+    const skipPreShift =
+      isUpperLetter &&
+      ch.normalize('NFD').length >= 2 &&
+      !isOnDiacriticSubLayer(wrapper) &&
+      !findKeyByDisplayedChar(wrapper, ch.toLowerCase());
 
-    if (isUpperLetter || isLowerLetter) {
+    if ((isUpperLetter || isLowerLetter) && !skipPreShift) {
       const wantUpper = isUpperLetter;
       if (curUpper === null || wantUpper !== curUpper) {
         await ensureVirtualKeyboardShift(wrapper, wantUpper);
@@ -3393,9 +3453,13 @@ export function generateAutomationScript(
           pressVirtualKey(shiftedDirect);
           return true;
         }
-        if (isUpperLetter && isVirtualKeyboardUpper(wrapper) === true) {
+        if (
+          isUpperLetter &&
+          isVirtualKeyboardUpper(wrapper) === true &&
+          ch.normalize('NFD').length === 1
+        ) {
           const lowerIdFallback = findVirtualKey(wrapper, ch.toLowerCase());
-          if (lowerIdFallback) {
+          if (lowerIdFallback && isDomVisible(lowerIdFallback)) {
             const disp = getVirtualKeyDisplayedChar(lowerIdFallback);
             if (!disp || disp.toLowerCase() === ch.toLowerCase()) {
               pressVirtualKey(lowerIdFallback);
@@ -3403,12 +3467,38 @@ export function generateAutomationScript(
             }
           }
         }
+        if (curUpper !== null && isVirtualKeyboardUpper(wrapper) !== curUpper) {
+          await ensureVirtualKeyboardShift(wrapper, curUpper);
+        }
       }
-    } else {
+    } else if (!isUpperLetter && !isLowerLetter) {
       const shiftedSymbolKey = await findKeyByShiftingWithMeta5(wrapper, [ch]);
       if (shiftedSymbolKey) {
         pressVirtualKey(shiftedSymbolKey);
         return true;
+      }
+    }
+
+    if (isOnDiacriticSubLayer(wrapper)) {
+      await returnToHomeKeyboard(wrapper);
+      const homeDirect = findKeyByDisplayedChar(wrapper, ch);
+      if (homeDirect) {
+        pressVirtualKey(homeDirect);
+        return true;
+      }
+      if (isUpperLetter || isLowerLetter) {
+        const wantUpper = isUpperLetter;
+        if (isVirtualKeyboardUpper(wrapper) !== wantUpper) {
+          await ensureVirtualKeyboardShift(wrapper, wantUpper);
+        }
+        const homeShifted = findKeyByDisplayedChar(wrapper, ch);
+        if (homeShifted) {
+          pressVirtualKey(homeShifted);
+          return true;
+        }
+        if (isVirtualKeyboardUpper(wrapper) === true) {
+          await ensureVirtualKeyboardShift(wrapper, false);
+        }
       }
     }
 
@@ -3424,11 +3514,11 @@ export function generateAutomationScript(
       }
 
       if (deadSpec) {
-        const wantBaseUpper =
-          baseChar !== baseChar.toLowerCase() && baseChar === baseChar.toUpperCase();
-        if (isVirtualKeyboardUpper(wrapper) === true && !wantBaseUpper) {
+        if (isVirtualKeyboardUpper(wrapper) === true) {
           await ensureVirtualKeyboardShift(wrapper, false);
         }
+        const wantBaseUpper =
+          baseChar !== baseChar.toLowerCase() && baseChar === baseChar.toUpperCase();
         let deadBtn = null;
         for (let li = 0; li < deadSpec.labels.length && !deadBtn; li++) {
           deadBtn = findKeyByDisplayedChar(wrapper, deadSpec.labels[li]);
@@ -3438,12 +3528,20 @@ export function generateAutomationScript(
         }
         if (!deadBtn && deadSpec.fallbackIds && deadSpec.fallbackIds.length > 0) {
           for (let fi = 0; fi < deadSpec.fallbackIds.length && !deadBtn; fi++) {
-            deadBtn = findVirtualKey(wrapper, deadSpec.fallbackIds[fi]);
+            const fbBtn = findVirtualKey(wrapper, deadSpec.fallbackIds[fi]);
+            if (fbBtn && isDomVisible(fbBtn)) {
+              const fbDisp = getVirtualKeyDisplayedChar(fbBtn);
+              if (!fbDisp || deadSpec.labels.includes(fbDisp)) {
+                deadBtn = fbBtn;
+              }
+            }
           }
         }
 
         if (deadBtn) {
-          const alreadyActive = !ignoreDeadKeyHighlight && isDeadKeyActive(wrapper, deadBtn);
+          const wasOnSubLayer = isOnDiacriticSubLayer(wrapper);
+          const alreadyActive =
+            !wasOnSubLayer && !ignoreDeadKeyHighlight && isDeadKeyActive(wrapper, deadBtn);
           if (!alreadyActive) {
             const beforeClass = deadBtn.className;
             let beforeBg = '';
@@ -3455,32 +3553,55 @@ export function generateAutomationScript(
               setTimeout(r, Math.max(35, Math.round(deadKeySettleMs * 0.6)))
             );
             await waitUntilCondition(() => {
+              if (!deadBtn.isConnected) return true;
+              if (!wasOnSubLayer && isOnDiacriticSubLayer(wrapper)) return true;
+              if (
+                findKeyByDisplayedChar(wrapper, ch) ||
+                findKeyByDisplayedChar(wrapper, ch.toLowerCase())
+              ) {
+                return true;
+              }
               if (deadBtn.className !== beforeClass) return true;
               try {
                 return (window.getComputedStyle(deadBtn).backgroundColor || '') !== beforeBg;
               } catch {
                 return false;
               }
-            }, deadKeySettleMs, 12);
+            }, Math.max(deadKeySettleMs, 150), 12);
             await new Promise((r) => setTimeout(r, 20));
           }
 
-          await ensureVirtualKeyboardShift(wrapper, wantBaseUpper);
-          await new Promise((r) => setTimeout(r, 15));
-
-          let baseBtn = findKeyByDisplayedChar(wrapper, baseChar);
-          if (!baseBtn && isVirtualKeyboardUpper(wrapper) === wantBaseUpper) {
-            const fallbackBase = findVirtualKey(wrapper, baseChar.toLowerCase());
-            if (fallbackBase) {
-              const disp = getVirtualKeyDisplayedChar(fallbackBase);
-              if (!disp || disp.toLowerCase() === baseChar.toLowerCase()) {
-                baseBtn = fallbackBase;
+          let targetBtn = findKeyByDisplayedChar(wrapper, ch);
+          if (!targetBtn) {
+            await ensureVirtualKeyboardShift(wrapper, wantBaseUpper);
+            await new Promise((r) => setTimeout(r, 15));
+            targetBtn = findKeyByDisplayedChar(wrapper, ch);
+          }
+          if (!targetBtn) {
+            targetBtn = findKeyByDisplayedChar(wrapper, baseChar);
+          }
+          if (!targetBtn && isVirtualKeyboardUpper(wrapper) === wantBaseUpper) {
+            const fallbackCandidates = [ch.toLowerCase(), baseChar.toLowerCase()];
+            for (let ci = 0; ci < fallbackCandidates.length && !targetBtn; ci++) {
+              const cand = findVirtualKey(wrapper, fallbackCandidates[ci]);
+              if (cand && isDomVisible(cand)) {
+                const disp = getVirtualKeyDisplayedChar(cand);
+                if (
+                  disp === ch ||
+                  disp === baseChar ||
+                  (!disp && (ci === 0 || !isOnDiacriticSubLayer(wrapper)))
+                ) {
+                  targetBtn = cand;
+                }
               }
             }
           }
-          if (baseBtn) {
-            pressVirtualKey(baseBtn);
+          if (targetBtn) {
+            pressVirtualKey(targetBtn);
             return true;
+          }
+          if (!wasOnSubLayer && isOnDiacriticSubLayer(wrapper)) {
+            await returnToHomeKeyboard(wrapper);
           }
         }
       }

@@ -17,5 +17,5 @@
  *    updated with all changes (it dynamically packages `app/`, `components/`, `lib/`,
  *    `hooks/`, and `FAIR_ROSETTA_VERSION` into `fair-rosetta-netlify-site-v<version>.zip`).
  */
-export const FAIR_ROSETTA_VERSION = '1.7.1';
+export const FAIR_ROSETTA_VERSION = '1.7.2';
 
