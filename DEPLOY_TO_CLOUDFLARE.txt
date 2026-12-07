@@ -1,0 +1,28 @@
+Fair Rosetta — Cloudflare Deployment Guide
+=========================================
+
+Because Fair Rosetta is a Next.js 15 App Router app with server-side API routes
+(/api/tts, /api/bundle, /api/snapshot), Cloudflare replaces the legacy
+@cloudflare/next-on-pages Pages adapter with @opennextjs/cloudflare (Workers +
+Static Assets, configured via wrangler.jsonc and open-next.config.ts).
+
+Option A — Cloudflare Dashboard (GitHub Auto-Deploy):
+1. Open Cloudflare Dashboard -> Workers & Pages -> Create -> Workers -> Connect to Git.
+2. Select your GitHub repository.
+3. Build configuration:
+   - Build command: npm run cf:build
+   - Deploy command: npx wrangler deploy
+4. Add environment variables / secrets in Settings -> Variables and Secrets:
+   - GEMINI_API_KEY (Secret): your Gemini API key for /api/tts
+   - APP_URL (optional): your custom domain or *.workers.dev URL
+
+Option B — Deploy from Terminal (Wrangler CLI):
+1. npm install
+2. npx wrangler login
+3. Set your Gemini API key secret (optional, enables server-side Gemini TTS):
+   npx wrangler secret put GEMINI_API_KEY
+4. Build and deploy:
+   npm run cf:deploy
+
+Local Cloudflare Runtime Preview:
+  npm run cf:preview

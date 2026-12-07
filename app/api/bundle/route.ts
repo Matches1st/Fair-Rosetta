@@ -9,7 +9,12 @@ export async function POST(req: NextRequest) {
       apiBaseUrl:
         typeof body?.apiBaseUrl === 'string' && body.apiBaseUrl.trim()
           ? body.apiBaseUrl.trim()
-          : process.env.APP_URL || 'http://localhost:3000',
+          : process.env.APP_URL ||
+            process.env.CF_PAGES_URL ||
+            (req.nextUrl?.origin && req.nextUrl.origin !== 'null'
+              ? req.nextUrl.origin
+              : '') ||
+            'http://localhost:3000',
       voiceName: body?.voiceName || 'Kore',
       stylePrompt:
         typeof body?.stylePrompt === 'string'

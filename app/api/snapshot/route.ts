@@ -1,23 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
+import { loadDefaultCourseSnapshot } from '@/lib/defaultSnapshot';
 import { parseRosettaSnapshot } from '@/lib/rosettaParser';
 
-const DEFAULT_SNAPSHOT_PATH = path.join(
-  process.cwd(),
-  'public',
-  'assets',
-  'aistudio',
-  'Welcome_to_Rosetta_Stone__ce6744f1.html'
-);
-
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const html = await readFile(DEFAULT_SNAPSHOT_PATH, 'utf-8');
-    const snapshot = parseRosettaSnapshot(
-      html,
-      'Welcome_to_Rosetta_Stone__ce6744f1.html'
-    );
+    const snapshot = await loadDefaultCourseSnapshot(req.nextUrl.origin);
     return NextResponse.json({ snapshot });
   } catch (err: unknown) {
     const message =

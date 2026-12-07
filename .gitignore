@@ -6,5 +6,6 @@ coverage/
 .env*
 !.env.example
 
-# Local Netlify folder
-.netlify
+# Cloudflare / OpenNext
+.open-next/
+.wrangler/
